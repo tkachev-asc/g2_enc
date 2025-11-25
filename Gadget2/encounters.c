@@ -11,6 +11,7 @@
 
 #include "allvars.h"
 #include "proto.h"
+#include <math.h>
 
 #ifdef ENCOUNTER_LOGGER
 
@@ -92,7 +93,7 @@ void Encounters_BeginInterval(void)
   for(int i=0;i<NumPart;i++){
     P[i].encounter_count = 0;
     P[i].last_mid_and_relv[0] = P[i].last_mid_and_relv[1] = P[i].last_mid_and_relv[2] = 0.0f;
-    P[i].last_mid_and_relv[3] = P[i].last_mid_and_relv[4] = P[i].last_mid_and_relv[5] = 0.0f;
+    P[i].last_mid_and_relv[3] = P[i].last_mid_and_relv[4] = 0.0f;
     P[i].last_step_tag = -1;
   }
   /* clear dedup table */
@@ -130,40 +131,47 @@ void Encounters_MaybeRegister(int i, int j, double dx, double dy, double dz)
   float dvy = (float)(P[j].Vel[1] - P[i].Vel[1]);
   float dvz = (float)(P[j].Vel[2] - P[i].Vel[2]);
 
+  /* compute dv norm and cosine of angle between dr (dx,dy,dz) and dv */
+  double ndv = sqrt((double)dvx*(double)dvx + (double)dvy*(double)dvy + (double)dvz*(double)dvz);
+  double ndr = sqrt(dx*dx + dy*dy + dz*dz);
+  double dot = (double)dvx * dx + (double)dvy * dy + (double)dvz * dz;
+  float dv_norm = (float)ndv;
+  float cos_theta = 0.0f;
+  if(ndv > 0.0 && ndr > 0.0) cos_theta = (float)(dot / (ndv * ndr));
+
   /* for particle i */
   P[i].encounter_count++;
   P[i].last_mid_and_relv[0] = (float)midx;
   P[i].last_mid_and_relv[1] = (float)midy;
   P[i].last_mid_and_relv[2] = (float)midz;
-  P[i].last_mid_and_relv[3] = dvx;
-  P[i].last_mid_and_relv[4] = dvy;
-  P[i].last_mid_and_relv[5] = dvz;
+  P[i].last_mid_and_relv[3] = dv_norm;
+  P[i].last_mid_and_relv[4] = cos_theta;
 
   /* for particle j, relative velocity inverted (Vel[i]-Vel[j]) */
   P[j].encounter_count++;
   P[j].last_mid_and_relv[0] = (float)midx;
   P[j].last_mid_and_relv[1] = (float)midy;
   P[j].last_mid_and_relv[2] = (float)midz;
-  P[j].last_mid_and_relv[3] = (float)(-dvx);
-  P[j].last_mid_and_relv[4] = (float)(-dvy);
-  P[j].last_mid_and_relv[5] = (float)(-dvz);
+  /* dv norm is same, cosine flips sign for reversed dv */
+  P[j].last_mid_and_relv[3] = dv_norm;
+  P[j].last_mid_and_relv[4] = -cos_theta;
 }
 
 void Encounters_DumpAndReset(int snapnum)
 {
   /* gather per-particle data to root and write a simple binary file
-   * Format per particle with count>0: [double x3? No: We'll write floats]
-   * We'll write: float midx, midy, midz, dvx, dvy, dvz, uint32 count
+  /* Format per particle with count>0: [floats]
+   * We'll write: float midx, midy, midz, dv_norm, cos_theta, uint32 count
    */
   int local_n = NumPart;
-  /* prepare buffers of sizes: for each local particle a record of 7 values */
-  int recsize = 6 * sizeof(float) + sizeof(uint32_t);
+  /* prepare buffers of sizes: for each local particle a record of 6 values (5 floats + count) */
+  int recsize = 5 * sizeof(float) + sizeof(uint32_t);
   unsigned char *sendbuf = malloc(local_n * recsize);
   if(!sendbuf) return;
   unsigned char *s = sendbuf;
   for(int i=0;i<local_n;i++){
     uint32_t cnt = P[i].encounter_count;
-    memcpy(s, P[i].last_mid_and_relv, 6 * sizeof(float)); s += 6 * sizeof(float);
+    memcpy(s, P[i].last_mid_and_relv, 5 * sizeof(float)); s += 5 * sizeof(float);
     memcpy(s, &cnt, sizeof(uint32_t)); s += sizeof(uint32_t);
   }
 
@@ -190,10 +198,10 @@ void Encounters_DumpAndReset(int snapnum)
       for(int t=0;t<NTask;t++){
         int nloc = recvcounts[t] / recsize;
         for(int j=0;j<nloc;j++){
-          float mid6[6]; uint32_t cnt;
-          memcpy(mid6, ptr, 6*sizeof(float)); ptr += 6*sizeof(float);
+          float mid5[5]; uint32_t cnt;
+          memcpy(mid5, ptr, 5*sizeof(float)); ptr += 5*sizeof(float);
           memcpy(&cnt, ptr, sizeof(uint32_t)); ptr += sizeof(uint32_t);
-          if(cnt>0){ fwrite(mid6, sizeof(float), 6, fd); fwrite(&cnt, sizeof(uint32_t), 1, fd); }
+          if(cnt>0){ fwrite(mid5, sizeof(float), 5, fd); fwrite(&cnt, sizeof(uint32_t), 1, fd); }
         }
       }
       fclose(fd);

@@ -514,11 +514,12 @@ extern struct particle_data
 
   /* Encounter logging per-particle accumulators (kept local until merged on dump)
    * encounter_count: number of unique encounters during current snapshot interval
-   * last_mid_and_relv: last encounter midpoint (x,y,z) and relative velocity (dvx,dvy,dvz)
+   * last_mid_and_relv: last encounter midpoint (x,y,z), relative speed (|dv|), and cos(theta)
+   *                    where theta is angle between dr and dv (dot / (|dr|*|dv|))
    * last_step_tag: auxiliary tag for dedup within a single sub-step
    */
   unsigned int encounter_count;
-  float last_mid_and_relv[6];
+  float last_mid_and_relv[5];
   int last_step_tag;
 
   int Type;		        /*!< flags particle type.  0=gas, 1=halo, 2=disk, 3=bulge, 4=stars, 5=bndry */
