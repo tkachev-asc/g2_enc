@@ -1223,22 +1223,6 @@ int force_treeevaluate(int target, int mode, double *ewaldcountsum)
 #endif
       r2 = dx * dx + dy * dy + dz * dz;
 
-#ifdef ENCOUNTER_LOGGER
-			// printf("test logger\n");
-			/* register close encounters for local DM particle pairs (mode==0 implies target is local) */
-			if(All.CollisionRadiusComov > 0 && no < All.MaxPart && mode == 0)
-				{
-					// printf("test mode\n");
-					if(P[target].Type == 1 && P[no].Type == 1)
-						{
-							double col2 = All.CollisionRadiusComov * All.CollisionRadiusComov;
-    						// printf("r2=%g CollisionRadiusComov=%g\n", r2, col2);
-							if(r2 < col2)
-								Encounters_MaybeRegister(target, no, dx, dy, dz);
-						}
-				}
-#endif
-
       if(no < All.MaxPart)
 	{
 #ifdef UNEQUALSOFTENINGS
@@ -1523,6 +1507,21 @@ int force_treeevaluate_shortrange(int target, int mode)
 	  dz = NEAREST(dz);
 #endif
 	  r2 = dx * dx + dy * dy + dz * dz;
+	  
+#ifdef ENCOUNTER_LOGGER
+			// printf("test logger\n");
+			if(All.CollisionRadiusComov > 0 && no < All.MaxPart && mode == 0)
+				{
+					// printf("test mode\n");
+					if(P[target].Type == 1 && P[no].Type == 1)
+						{
+							double col2 = All.CollisionRadiusComov * All.CollisionRadiusComov;
+    						// printf("r2=%g CollisionRadiusComov=%g\n", r2, col2);
+							if(r2 < col2)
+								Encounters_MaybeRegister(target, no, dx, dy, dz);
+						}
+				}
+#endif
 
 	  mass = P[no].Mass;
 #ifdef UNEQUALSOFTENINGS
@@ -1549,25 +1548,6 @@ int force_treeevaluate_shortrange(int target, int mode)
 #endif
 #endif
 
-
-#ifdef ENCOUNTER_LOGGER
-      /* lightweight local debug: register local-local DM pairs for shortrange treewalk */
-      static int printed_enc_sh = 1;
-      if(mode == 0 && All.CollisionRadiusComov > 0.0 && P[target].Type == 1 && P[no].Type == 1)
-        {
-          double col2 = All.CollisionRadiusComov * All.CollisionRadiusComov;
-          if(r2 < col2)
-        {
-          Encounters_MaybeRegister(target, no, dx, dy, dz);
-          if(!printed_enc_sh && ThisTask == 0)
-            {
-              //fprintf(stderr, "[enc] shortrange: Encounters_MaybeRegister called for target=%d no=%d r2=%g col2=%g\n",
-                  target, no, r2, col2);
-              printed_enc_sh = 1;
-            }
-        }
-        }
-#endif
 
 
 	  no = Nextnode[no];
